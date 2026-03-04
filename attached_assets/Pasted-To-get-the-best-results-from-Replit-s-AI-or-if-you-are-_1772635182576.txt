@@ -1,0 +1,35 @@
+To get the best results from Replit’s AI (or if you are coding it yourself), you need a prompt that establishes the global rules of the app before diving into the Phase 1 specifics.
+
+Here is a comprehensive, professional-grade prompt to kick off your project.
+
+The Replit Master Prompt: Phase 1
+Copy and paste the following into the Replit AI Chat or use it as your project technical requirement document:
+
+"I am building a Gen-1 Fantasy Pokemon League Manager. The app's overall goal is to allow users to create/join custom leagues, draft basic (non-evolved, non-legendary) Gen-1 Pokemon, and earn 'Weekly XP' to manually evolve them or boost their stats.
+
+Global App Rules:
+
+Scope: Only Generation 1 Pokemon (IDs 1-151).
+
+Evolution Rule: No evolved forms or Legendaries (Mew, Mewtwo, Articuno, Zapdos, Moltres) can be drafted. Users must start with base forms (e.g., Charmander) and 'buy' evolutions later.
+
+Core Mechanics: User accounts, League creation/joining, Snake Drafting, XP-based Stat/Evolution shop, and Trading.
+
+Phase 1 Task: Backend Foundation & Pokedex API
+Please build the initial technical foundation for this app using [Insert Python/Flask or Node.js].
+
+Requirements for Phase 1:
+
+Database Setup: Set up a database (PostgreSQL or Replit DB) with a table for Pokemon.
+
+Data Ingestion: Create a script to fetch data from the PokeAPI for the first 151 Pokemon. Store their ID, Name, Base Stats (HP, Attack, Defense, Special Attack, Special Defense, Speed), and the URL for their 'Official Artwork' sprite.
+
+Evolution Mapping: In the database, create a column for evolution_stage (1, 2, or 3) and evolves_to_id. Flag Pokemon that are 'Draftable' (Stage 1 only, excluding Legendaries).
+
+Basic API Endpoints: * GET /api/pokedex: Returns a list of all 151 Pokemon.
+
+GET /api/draftable: Returns only the base-level, non-legendary Pokemon available for a starting draft.
+
+Frontend Mirror: Create a simple, clean CSS-styled home page that displays a grid of these 'Draftable' Pokemon cards showing their name, image, and base stats.
+
+Design Aesthetic: Use a 'Retro Gameboy' or 'Modern Clean Dark Mode' aesthetic with Pokemon-themed colors (Red, Blue, Yellow)."
