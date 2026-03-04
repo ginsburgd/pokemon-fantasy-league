@@ -1,38 +1,38 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { eq } from "drizzle-orm";
+import { db } from "./db";
+import { pokemon, type Pokemon, type InsertPokemon } from "@shared/schema";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getAllPokemon(): Promise<Pokemon[]>;
+  getDraftablePokemon(): Promise<Pokemon[]>;
+  getPokemonById(id: number): Promise<Pokemon | undefined>;
+  insertPokemon(data: InsertPokemon): Promise<Pokemon>;
+  getPokemonCount(): Promise<number>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getAllPokemon(): Promise<Pokemon[]> {
+    return db.select().from(pokemon).orderBy(pokemon.id);
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getDraftablePokemon(): Promise<Pokemon[]> {
+    return db.select().from(pokemon).where(eq(pokemon.isDraftable, true)).orderBy(pokemon.id);
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async getPokemonById(id: number): Promise<Pokemon | undefined> {
+    const [result] = await db.select().from(pokemon).where(eq(pokemon.id, id));
+    return result;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async insertPokemon(data: InsertPokemon): Promise<Pokemon> {
+    const [result] = await db.insert(pokemon).values(data).returning();
+    return result;
+  }
+
+  async getPokemonCount(): Promise<number> {
+    const result = await db.select().from(pokemon);
+    return result.length;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
