@@ -1,6 +1,7 @@
 import { db } from "./db";
-import { pokemon, type InsertPokemon } from "@shared/schema";
+import { pokemon, pokemonMoves, type InsertPokemon, type InsertPokemonMove } from "@shared/schema";
 import { log } from "./index";
+import { sql } from "drizzle-orm";
 
 const LEGENDARY_IDS = [144, 145, 146, 150, 151];
 
@@ -156,4 +157,126 @@ export async function seedPokemonData(): Promise<void> {
   }
 
   log(`Successfully seeded ${allPokemon.length} Pokemon!`, "seed");
+
+  await seedPokemonMoves();
+}
+
+async function seedPokemonMoves(): Promise<void> {
+  const result = await db.select({ count: sql<number>`count(*)` }).from(pokemonMoves);
+  if (Number(result[0].count) > 0) {
+    log("Pokemon moves already seeded, skipping.", "seed");
+    return;
+  }
+
+  log("Seeding Pokemon moves from PokeAPI...", "seed");
+
+  const draftable = await db.select().from(pokemon);
+  const allPokemonIds = draftable.map(p => p.id);
+
+  const GBA_MOVES = new Set([
+    "tackle", "scratch", "pound", "headbutt", "body-slam", "take-down", "quick-attack",
+    "ember", "flamethrower", "fire-blast", "fire-punch", "fire-spin",
+    "water-gun", "surf", "hydro-pump", "bubble-beam", "water-pulse",
+    "thunderbolt", "thunder", "thunder-punch", "thunder-shock", "thunder-wave",
+    "vine-whip", "razor-leaf", "solar-beam", "mega-drain", "giga-drain", "leech-seed",
+    "ice-beam", "blizzard", "ice-punch", "icy-wind", "aurora-beam",
+    "psychic", "confusion", "psybeam", "hypnosis", "dream-eater",
+    "earthquake", "dig", "mud-slap", "magnitude", "earth-power",
+    "fly", "aerial-ace", "wing-attack", "air-slash", "drill-peck",
+    "rock-slide", "rock-throw", "stone-edge", "ancient-power",
+    "shadow-ball", "night-shade", "lick", "shadow-punch",
+    "dragon-claw", "dragon-rage", "outrage", "dragon-breath",
+    "cross-chop", "karate-chop", "low-kick", "brick-break", "seismic-toss",
+    "sludge-bomb", "sludge", "poison-sting", "acid", "toxic",
+    "x-scissor", "pin-missile", "signal-beam", "megahorn", "fury-cutter",
+    "bite", "crunch", "pursuit", "faint-attack",
+    "iron-tail", "metal-claw", "flash-cannon",
+    "slash", "strength", "hyper-beam", "return", "facade", "swift",
+    "double-edge", "mega-kick", "mega-punch", "tri-attack", "self-destruct", "explosion",
+    "sing", "sleep-powder", "stun-spore", "disable", "supersonic",
+    "swords-dance", "agility", "amnesia", "barrier", "harden",
+    "rest", "recover", "soft-boiled", "moonlight", "synthesis",
+    "double-team", "minimize", "substitute", "protect", "detect",
+    "reflect", "light-screen", "safeguard",
+    "metronome", "transform", "mimic", "encore",
+    "poison-powder", "confuse-ray", "will-o-wisp", "glare",
+  ]);
+
+  for (let i = 0; i < allPokemonIds.length; i++) {
+    const pokeId = allPokemonIds[i];
+    try {
+      const data = await fetchWithRetry(`https://pokeapi.co/api/v2/pokemon/${pokeId}`);
+      const moveData: any[] = data.moves || [];
+
+      const validMoves: InsertPokemonMove[] = [];
+
+      for (const m of moveData) {
+        const moveName = m.move.name;
+        if (!GBA_MOVES.has(moveName)) continue;
+        if (validMoves.length >= 8) break;
+
+        try {
+          const moveDetail = await fetchWithRetry(m.move.url);
+          validMoves.push({
+            pokemonId: pokeId,
+            moveName: moveName.split("-").map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(" "),
+            moveType: moveDetail.type?.name || "normal",
+            power: moveDetail.power || null,
+            accuracy: moveDetail.accuracy || null,
+            damageClass: moveDetail.damage_class?.name || "physical",
+          });
+        } catch {
+          continue;
+        }
+      }
+
+      if (validMoves.length < 4) {
+        for (const m of moveData) {
+          if (validMoves.length >= 4) break;
+          const moveName = m.move.name;
+          if (validMoves.some(v => v.moveName === moveName.split("-").map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(" "))) continue;
+          try {
+            const moveDetail = await fetchWithRetry(m.move.url);
+            if (!moveDetail.power || moveDetail.power === 0) continue;
+            validMoves.push({
+              pokemonId: pokeId,
+              moveName: moveName.split("-").map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(" "),
+              moveType: moveDetail.type?.name || "normal",
+              power: moveDetail.power,
+              accuracy: moveDetail.accuracy || 100,
+              damageClass: moveDetail.damage_class?.name || "physical",
+            });
+          } catch {
+            continue;
+          }
+        }
+      }
+
+      if (validMoves.length === 0) {
+        const poke = draftable.find(p => p.id === pokeId);
+        validMoves.push({
+          pokemonId: pokeId,
+          moveName: "Tackle",
+          moveType: poke?.primaryType || "normal",
+          power: 40,
+          accuracy: 100,
+          damageClass: "physical",
+        });
+      }
+
+      const finalMoves = validMoves.slice(0, 4);
+      for (const move of finalMoves) {
+        await db.insert(pokemonMoves).values(move);
+      }
+
+      if ((i + 1) % 20 === 0) {
+        log(`Seeded moves for ${i + 1}/${allPokemonIds.length} Pokemon...`, "seed");
+      }
+    } catch (err) {
+      log(`Failed to seed moves for Pokemon ${pokeId}: ${err}`, "seed");
+    }
+  }
+
+  const finalCount = await db.select({ count: sql<number>`count(*)` }).from(pokemonMoves);
+  log(`Successfully seeded ${Number(finalCount[0].count)} Pokemon moves!`, "seed");
 }
